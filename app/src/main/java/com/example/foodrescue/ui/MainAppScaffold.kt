@@ -27,9 +27,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.foodrescue.ui.screens.BrowsePlaceholderScreen
 import com.example.foodrescue.ui.screens.HomeScreen
-import com.example.foodrescue.ui.screens.OfferDetailPlaceholderScreen
+import com.example.foodrescue.ui.screens.OfferDetailScreen
 import com.example.foodrescue.ui.screens.ProfilePlaceholderScreen
-import com.example.foodrescue.ui.screens.ReservationsPlaceholderScreen
+import com.example.foodrescue.ui.screens.ReservationsScreen
 
 /**
  * Top-level sealed class representing bottom navigation bar items.
@@ -123,42 +123,48 @@ fun MainAppScaffold() {
             startDestination = NavigationItem.Home.route,
             modifier = Modifier.padding(innerPadding)
         ) {
-            // Home screen (Main prototype requirement)
+            // Home screen
             composable(NavigationItem.Home.route) {
                 HomeScreen(
                     onOfferClick = { offerId ->
-                        // Navigate to offer/{offerId} route using Navigation Compose (Requirement 6)
                         navController.navigate("offer/$offerId")
                     }
                 )
             }
 
-            // Browse screen placeholder (Requirement 7)
+            // Browse screen placeholder
             composable(NavigationItem.Browse.route) {
                 BrowsePlaceholderScreen()
             }
 
-            // Reservations screen placeholder (Requirement 7)
+            // Real Reservations screen (connected to Room database)
             composable(NavigationItem.Reservations.route) {
-                ReservationsPlaceholderScreen()
+                ReservationsScreen()
             }
 
-            // Profile screen placeholder (Requirement 7)
+            // Profile screen placeholder
             composable(NavigationItem.Profile.route) {
                 ProfilePlaceholderScreen()
             }
 
-            // Destination route "offer/{offerId}" placeholder (Requirement 6)
+            // Real Offer Detail destination route "offer/{offerId}"
             composable(
                 route = "offer/{offerId}",
                 arguments = listOf(
                     navArgument("offerId") { type = NavType.LongType }
                 )
-            ) { backStackEntry ->
-                val offerId = backStackEntry.arguments?.getLong("offerId") ?: 0L
-                OfferDetailPlaceholderScreen(
-                    offerId = offerId,
-                    onBackClick = { navController.popBackStack() }
+            ) {
+                OfferDetailScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onNavigateToReservations = {
+                        navController.navigate(NavigationItem.Reservations.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
                 )
             }
         }
