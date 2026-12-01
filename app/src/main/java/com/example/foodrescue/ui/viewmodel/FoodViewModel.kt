@@ -54,15 +54,21 @@ class FoodViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
     init {
+        // TODO: Temporary helper to ensure demo user exists on app start.
+        // Replace with actual authentication flow when login UI is built.
         viewModelScope.launch {
-            val res = repository.login("demo@foodrescue.com", "password123")
+            val res = repository.login("demo@foodrescue.com", "demo123")
             if (res is AuthResult.Success) {
                 _currentUser.value = res.user
+                com.example.foodrescue.data.UserSession.currentUserId = res.user.userId
+                com.example.foodrescue.data.UserSession.currentUser = res.user
             } else {
-                repository.register("Demo User", "demo@foodrescue.com", "password123")
-                val loginRes = repository.login("demo@foodrescue.com", "password123")
+                repository.register("Demo User", "demo@foodrescue.com", "demo123")
+                val loginRes = repository.login("demo@foodrescue.com", "demo123")
                 if (loginRes is AuthResult.Success) {
                     _currentUser.value = loginRes.user
+                    com.example.foodrescue.data.UserSession.currentUserId = loginRes.user.userId
+                    com.example.foodrescue.data.UserSession.currentUser = loginRes.user
                 }
             }
         }

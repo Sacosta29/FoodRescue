@@ -1,97 +1,165 @@
 package com.example.foodrescue.ui
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.foodrescue.ui.screens.*
-import com.example.foodrescue.ui.viewmodel.FoodViewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.foodrescue.ui.screens.BrowsePlaceholderScreen
+import com.example.foodrescue.ui.screens.HomeScreen
+import com.example.foodrescue.ui.screens.OfferDetailPlaceholderScreen
+import com.example.foodrescue.ui.screens.ProfilePlaceholderScreen
+import com.example.foodrescue.ui.screens.ReservationsPlaceholderScreen
 
-sealed class Screen(val route: String, val title: String) {
-    object Marketplace : Screen("marketplace", "Marketplace")
-    object Reservations : Screen("reservations", "Reservations")
-    object Locations : Screen("locations", "Locations")
-    object Profile : Screen("profile", "Profile")
+/**
+ * Top-level sealed class representing bottom navigation bar items.
+ */
+sealed class NavigationItem(
+    val route: String,
+    val title: String,
+    val selectedIcon: @Composable () -> Unit,
+    val unselectedIcon: @Composable () -> Unit
+) {
+    object Home : NavigationItem(
+        route = "home",
+        title = "Home",
+        selectedIcon = { Icon(Icons.Default.Home, contentDescription = "Home") },
+        unselectedIcon = { Icon(Icons.Outlined.Home, contentDescription = "Home") }
+    )
+
+    object Browse : NavigationItem(
+        route = "browse",
+        title = "Browse",
+        selectedIcon = { Icon(Icons.Default.Search, contentDescription = "Browse") },
+        unselectedIcon = { Icon(Icons.Outlined.Search, contentDescription = "Browse") }
+    )
+
+    object Reservations : NavigationItem(
+        route = "reservations",
+        title = "Reservations",
+        selectedIcon = { Icon(Icons.Default.ShoppingBag, contentDescription = "Reservations") },
+        unselectedIcon = { Icon(Icons.Outlined.ShoppingBag, contentDescription = "Reservations") }
+    )
+
+    object Profile : NavigationItem(
+        route = "profile",
+        title = "Profile",
+        selectedIcon = { Icon(Icons.Default.Person, contentDescription = "Profile") },
+        unselectedIcon = { Icon(Icons.Outlined.Person, contentDescription = "Profile") }
+    )
 }
 
+/**
+ * Main application scaffold with Navigation Compose controller, bottom navigation bar,
+ * and NavHost handling screen transitions.
+ */
 @Composable
-fun MainAppScaffold(viewModel: FoodViewModel = viewModel()) {
-    val currentUser by viewModel.currentUser.collectAsState()
-    val authError by viewModel.authError.collectAsState()
-    val activeOffers by viewModel.activeOffers.collectAsState()
-    val businesses by viewModel.businesses.collectAsState()
-    val reservations by viewModel.myReservations.collectAsState()
-    val moneySaved by viewModel.moneySaved.collectAsState()
+fun MainAppScaffold() {
+    val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
 
-    var selectedTab by remember { mutableStateOf<String>("marketplace") }
-    var selectedOfferId by remember { mutableStateOf<Long?>(null) }
+    val navigationItems = listOf(
+        NavigationItem.Home,
+        NavigationItem.Browse,
+        NavigationItem.Reservations,
+        NavigationItem.Profile
+    )
 
-    if (currentUser == null) {
-        AuthScreen(
-            onLogin = { email, pass -> viewModel.login(email, pass) },
-            onRegister = { name, email, pass -> viewModel.register(name, email, pass) },
-            authError = authError
-        )
-    } else {
-        if (selectedOfferId != null) {
-            val offer = activeOffers.find { it.offerId == selectedOfferId }
-            OfferDetailScreen(
-                offer = offer,
-                onBack = { selectedOfferId = null },
-                onReserve = { offerId -> viewModel.reserveOffer(offerId) }
-            )
-        } else {
-            Scaffold(
-                bottomBar = {
-                    NavigationBar {
+    // Show bottom bar for top-level navigation routes
+    val showBottomBar = currentRoute in navigationItems.map { it.route }
+
+    Scaffold(
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar {
+                    navigationItems.forEach { item ->
+                        val isSelected = currentRoute == item.route
                         NavigationBarItem(
-                            selected = selectedTab == "marketplace",
-                            onClick = { selectedTab = "marketplace" },
-                            icon = { Text("🛒") },
-                            label = { Text("Marketplace") }
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == "reservations",
-                            onClick = { selectedTab = "reservations" },
-                            icon = { Text("🎒") },
-                            label = { Text("Reservations") }
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == "locations",
-                            onClick = { selectedTab = "locations" },
-                            icon = { Text("📍") },
-                            label = { Text("Locations") }
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == "profile",
-                            onClick = { selectedTab = "profile" },
-                            icon = { Text("👤") },
-                            label = { Text("Profile") }
+                            selected = isSelected,
+                            onClick = {
+                                if (currentRoute != item.route) {
+                                    navController.navigate(item.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                }
+                            },
+                            icon = {
+                                if (isSelected) item.selectedIcon() else item.unselectedIcon()
+                            },
+                            label = { Text(item.title) }
                         )
                     }
                 }
-            ) { innerPadding ->
-                Box(modifier = Modifier.padding(innerPadding)) {
-                    when (selectedTab) {
-                        "marketplace" -> MarketplaceScreen(
-                            offers = activeOffers,
-                            onSelectOffer = { offerId -> selectedOfferId = offerId }
-                        )
-                        "reservations" -> ReservationsScreen(
-                            reservations = reservations,
-                            onCancel = { id -> viewModel.cancelReservation(id) { _, _ -> } },
-                            onCollect = { id -> viewModel.markCollected(id) }
-                        )
-                        "locations" -> LocationsScreen(businesses = businesses)
-                        "profile" -> ProfileScreen(
-                            user = currentUser,
-                            moneySaved = moneySaved,
-                            onLogout = { viewModel.logout() }
-                        )
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = NavigationItem.Home.route,
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            // Home screen (Main prototype requirement)
+            composable(NavigationItem.Home.route) {
+                HomeScreen(
+                    onOfferClick = { offerId ->
+                        // Navigate to offer/{offerId} route using Navigation Compose (Requirement 6)
+                        navController.navigate("offer/$offerId")
                     }
-                }
+                )
+            }
+
+            // Browse screen placeholder (Requirement 7)
+            composable(NavigationItem.Browse.route) {
+                BrowsePlaceholderScreen()
+            }
+
+            // Reservations screen placeholder (Requirement 7)
+            composable(NavigationItem.Reservations.route) {
+                ReservationsPlaceholderScreen()
+            }
+
+            // Profile screen placeholder (Requirement 7)
+            composable(NavigationItem.Profile.route) {
+                ProfilePlaceholderScreen()
+            }
+
+            // Destination route "offer/{offerId}" placeholder (Requirement 6)
+            composable(
+                route = "offer/{offerId}",
+                arguments = listOf(
+                    navArgument("offerId") { type = NavType.LongType }
+                )
+            ) { backStackEntry ->
+                val offerId = backStackEntry.arguments?.getLong("offerId") ?: 0L
+                OfferDetailPlaceholderScreen(
+                    offerId = offerId,
+                    onBackClick = { navController.popBackStack() }
+                )
             }
         }
     }
