@@ -16,8 +16,15 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -25,11 +32,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.foodrescue.FoodRescueApp
 import com.example.foodrescue.ui.screens.BrowsePlaceholderScreen
 import com.example.foodrescue.ui.screens.HomeScreen
+import com.example.foodrescue.ui.screens.LoginScreen
 import com.example.foodrescue.ui.screens.OfferDetailScreen
-import com.example.foodrescue.ui.screens.ProfilePlaceholderScreen
+import com.example.foodrescue.ui.screens.ProfileScreen
 import com.example.foodrescue.ui.screens.ReservationsScreen
+import com.example.foodrescue.ui.screens.SignUpScreen
+import com.example.foodrescue.ui.screens.SplashLoadingScreen
+import com.example.foodrescue.ui.viewmodel.ProfileViewModel
+import kotlinx.coroutines.flow.first
 
 /**
  * Top-level sealed class representing bottom navigation bar items.
@@ -71,10 +84,28 @@ sealed class NavigationItem(
 
 /**
  * Main application scaffold with Navigation Compose controller, bottom navigation bar,
- * and NavHost handling screen transitions.
+ * authentication flow, and session checking on startup.
  */
 @Composable
 fun MainAppScaffold() {
+    val context = LocalContext.current
+    val app = context.applicationContext as FoodRescueApp
+    val sessionManager = app.sessionManager
+
+    // Initial destination determined asynchronously by checking saved userId in DataStore
+    var startDestination by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        val savedUserId = sessionManager.userId.first()
+        startDestination = if (savedUserId != null) NavigationItem.Home.route else "login"
+    }
+
+    // Show a brief loading splash screen while checking DataStore session
+    if (startDestination == null) {
+        SplashLoadingScreen()
+        return
+    }
+
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -86,7 +117,7 @@ fun MainAppScaffold() {
         NavigationItem.Profile
     )
 
-    // Show bottom bar for top-level navigation routes
+    // Show bottom bar only for top-level navigation routes when logged in
     val showBottomBar = currentRoute in navigationItems.map { it.route }
 
     Scaffold(
@@ -120,9 +151,39 @@ fun MainAppScaffold() {
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = NavigationItem.Home.route,
+            startDestination = startDestination!!,
             modifier = Modifier.padding(innerPadding)
         ) {
+            // Login destination
+            composable("login") {
+                LoginScreen(
+                    onNavigateToSignUp = {
+                        navController.navigate("signup")
+                    },
+                    onLoginSuccess = {
+                        navController.navigate(NavigationItem.Home.route) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                )
+            }
+
+            // Sign Up destination
+            composable("signup") {
+                SignUpScreen(
+                    onNavigateToLogin = {
+                        navController.navigate("login") {
+                            popUpTo("login") { inclusive = true }
+                        }
+                    },
+                    onSignUpSuccess = {
+                        navController.navigate(NavigationItem.Home.route) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                )
+            }
+
             // Home screen
             composable(NavigationItem.Home.route) {
                 HomeScreen(
@@ -142,9 +203,23 @@ fun MainAppScaffold() {
                 ReservationsScreen()
             }
 
-            // Profile screen placeholder
+            // Real Profile screen (connected to Room database and SessionManager)
             composable(NavigationItem.Profile.route) {
-                ProfilePlaceholderScreen()
+                val profileViewModel: ProfileViewModel = viewModel()
+                val user by profileViewModel.user.collectAsState()
+                val moneySaved by profileViewModel.moneySaved.collectAsState()
+
+                ProfileScreen(
+                    user = user,
+                    moneySaved = moneySaved,
+                    onLogout = {
+                        profileViewModel.logout {
+                            navController.navigate("login") {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    }
+                )
             }
 
             // Real Offer Detail destination route "offer/{offerId}"

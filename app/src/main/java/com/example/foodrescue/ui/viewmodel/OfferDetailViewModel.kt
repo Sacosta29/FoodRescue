@@ -7,18 +7,18 @@ import androidx.lifecycle.viewModelScope
 import com.example.foodrescue.FoodRescueApp
 import com.example.foodrescue.data.OfferWithBusiness
 import com.example.foodrescue.data.ReserveResult
-import com.example.foodrescue.data.UserSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
  * ViewModel for Offer Detail Screen.
  * Reads offerId from SavedStateHandle navigation arguments, exposes live offer state flow from Room,
- * and handles reserving mystery bags for the demo user.
+ * and handles reserving mystery bags for the logged-in user from SessionManager.
  */
 class OfferDetailViewModel(
     application: Application,
@@ -26,6 +26,7 @@ class OfferDetailViewModel(
 ) : AndroidViewModel(application) {
 
     private val repository = (application as FoodRescueApp).repository
+    private val sessionManager = (application as FoodRescueApp).sessionManager
 
     // Extract offerId from SavedStateHandle arguments
     val offerId: Long = savedStateHandle.get<Long>("offerId")
@@ -49,16 +50,22 @@ class OfferDetailViewModel(
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
     /**
-     * Reserves a mystery bag for the current demo user.
+     * Reserves a mystery bag for the currently logged-in user.
      * Decrements stock and creates reservation in a single Room transaction.
      */
     fun reserveOffer() {
         if (_isReserving.value) return
         val currentOfferId = offer.value?.offerId ?: offerId
-        val userId = UserSession.currentUserId ?: 1L
 
         viewModelScope.launch {
             _isReserving.value = true
+            val userId = sessionManager.userId.first()
+            if (userId == null) {
+                _errorMessage.value = "Please log in to reserve an offer"
+                _isReserving.value = false
+                return@launch
+            }
+
             when (val result = repository.reserve(userId, currentOfferId)) {
                 is ReserveResult.Success -> {
                     _reserveSuccess.value = result

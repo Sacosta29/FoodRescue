@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -25,9 +26,14 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalCoroutinesApi::class)
 class FoodViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = (application as FoodRescueApp).repository
+    private val sessionManager = (application as FoodRescueApp).sessionManager
 
-    private val _currentUser = MutableStateFlow<User?>(null)
-    val currentUser: StateFlow<User?> = _currentUser.asStateFlow()
+    val currentUser: StateFlow<User?> = sessionManager.userId
+        .flatMapLatest { id ->
+            if (id != null) repository.user(id)
+            else flowOf(null)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError.asStateFlow()
@@ -38,47 +44,26 @@ class FoodViewModel(application: Application) : AndroidViewModel(application) {
     val businesses: StateFlow<List<Business>> = repository.businessList()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val myReservations: StateFlow<List<ReservationDetails>> = _currentUser
-        .flatMapLatest { user ->
-            if (user != null) repository.myReservations(user.userId)
+    val myReservations: StateFlow<List<ReservationDetails>> = sessionManager.userId
+        .flatMapLatest { userId ->
+            if (userId != null) repository.myReservations(userId)
             else flowOf(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val moneySaved: StateFlow<Double> = _currentUser
-        .flatMapLatest { user ->
-            if (user != null) repository.moneySaved(user.userId)
+    val moneySaved: StateFlow<Double> = sessionManager.userId
+        .flatMapLatest { userId ->
+            if (userId != null) repository.moneySaved(userId)
             else flowOf(0.0)
         }
         .map { it ?: 0.0 }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
-    init {
-        // TODO: Temporary helper to ensure demo user exists on app start.
-        // Replace with actual authentication flow when login UI is built.
-        viewModelScope.launch {
-            val res = repository.login("demo@foodrescue.com", "demo123")
-            if (res is AuthResult.Success) {
-                _currentUser.value = res.user
-                com.example.foodrescue.data.UserSession.currentUserId = res.user.userId
-                com.example.foodrescue.data.UserSession.currentUser = res.user
-            } else {
-                repository.register("Demo User", "demo@foodrescue.com", "demo123")
-                val loginRes = repository.login("demo@foodrescue.com", "demo123")
-                if (loginRes is AuthResult.Success) {
-                    _currentUser.value = loginRes.user
-                    com.example.foodrescue.data.UserSession.currentUserId = loginRes.user.userId
-                    com.example.foodrescue.data.UserSession.currentUser = loginRes.user
-                }
-            }
-        }
-    }
-
     fun login(email: String, pass: String) {
         viewModelScope.launch {
             _authError.value = null
             when (val res = repository.login(email, pass)) {
-                is AuthResult.Success -> _currentUser.value = res.user
+                is AuthResult.Success -> sessionManager.saveUser(res.user.userId)
                 is AuthResult.Error -> _authError.value = res.message
             }
         }
@@ -88,19 +73,21 @@ class FoodViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _authError.value = null
             when (val res = repository.register(name, email, pass)) {
-                is AuthResult.Success -> _currentUser.value = res.user
+                is AuthResult.Success -> sessionManager.saveUser(res.user.userId)
                 is AuthResult.Error -> _authError.value = res.message
             }
         }
     }
 
     fun logout() {
-        _currentUser.value = null
+        viewModelScope.launch {
+            sessionManager.clear()
+        }
     }
 
     suspend fun reserveOffer(offerId: Long): ReserveResult {
-        val user = _currentUser.value ?: return ReserveResult.Error("Please log in first")
-        return repository.reserve(user.userId, offerId)
+        val userId = sessionManager.userId.first() ?: return ReserveResult.Error("Please log in first")
+        return repository.reserve(userId, offerId)
     }
 
     fun cancelReservation(reservationId: Long, onResult: (Boolean, String?) -> Unit) {
@@ -121,7 +108,6 @@ class FoodViewModel(application: Application) : AndroidViewModel(application) {
     fun updateProfile(updatedUser: User) {
         viewModelScope.launch {
             repository.updateUser(updatedUser)
-            _currentUser.value = updatedUser
         }
     }
 }
