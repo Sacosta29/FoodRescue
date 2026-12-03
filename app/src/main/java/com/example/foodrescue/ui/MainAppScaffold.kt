@@ -33,7 +33,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.foodrescue.FoodRescueApp
-import com.example.foodrescue.ui.screens.BrowsePlaceholderScreen
+import com.example.foodrescue.ui.screens.BrowseLocationsScreen
 import com.example.foodrescue.ui.screens.HomeScreen
 import com.example.foodrescue.ui.screens.LoginScreen
 import com.example.foodrescue.ui.screens.OfferDetailScreen
@@ -193,9 +193,13 @@ fun MainAppScaffold() {
                 )
             }
 
-            // Browse screen placeholder
+            // Real Browse Locations screen (connected to Room, FusedLocation, and Filters)
             composable(NavigationItem.Browse.route) {
-                BrowsePlaceholderScreen()
+                BrowseLocationsScreen(
+                    onOfferClick = { offerId ->
+                        navController.navigate("offer/$offerId")
+                    }
+                )
             }
 
             // Real Reservations screen (connected to Room database)
