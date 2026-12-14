@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 /**
  * ViewModel for Profile Screen.
  * Observes user profile data and money saved for the currently logged-in user from SessionManager.
- * Handles logging out by clearing the session in SessionManager.
+ * Handles updating user dietary/category/pickup preferences and logging out.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileViewModel(application: Application) : AndroidViewModel(application) {
@@ -41,6 +41,27 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         }
         .map { it ?: 0.0 }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
+
+    /**
+     * Updates user preferences (dietary, category, pickup window) in the Room database.
+     */
+    fun updatePreferences(
+        dietaryPrefs: Set<String>,
+        preferredCategories: Set<String>,
+        pickupFrom: String?,
+        pickupTo: String?
+    ) {
+        viewModelScope.launch {
+            val currentUser = user.value ?: return@launch
+            val updated = currentUser.copy(
+                dietaryPrefs = dietaryPrefs.joinToString(","),
+                preferredCategories = preferredCategories.joinToString(","),
+                prefPickupFrom = pickupFrom?.ifBlank { null },
+                prefPickupTo = pickupTo?.ifBlank { null }
+            )
+            repository.updateUser(updated)
+        }
+    }
 
     /**
      * Clears the session from DataStore Preferences and invokes onLoggedOut.

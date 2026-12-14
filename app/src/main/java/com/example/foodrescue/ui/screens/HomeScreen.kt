@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,6 +33,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -56,8 +58,8 @@ import java.util.Locale
 
 /**
  * Main Home Screen Composable.
- * Displays category filter chips, featured offers horizontal row, active offers vertical list,
- * and friendly empty state when no offers match the filter.
+ * Displays category filter chips, dietary preference filtering banner with Show All toggle,
+ * featured offers horizontal row, active offers vertical list, and friendly empty state.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,6 +70,8 @@ fun HomeScreen(
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val filteredOffers by viewModel.filteredOffers.collectAsState()
     val featuredOffers by viewModel.featuredOffers.collectAsState()
+    val userDietaryPrefs by viewModel.userDietaryPrefs.collectAsState()
+    val showAllOffers by viewModel.showAllOffers.collectAsState()
 
     Scaffold(
         topBar = {
@@ -97,7 +101,18 @@ fun HomeScreen(
                 HomeBanner()
             }
 
-            // 2. Category Filter Chips Row (Requirement 4)
+            // 2. Dietary Filter Banner (Requirement 3)
+            if (userDietaryPrefs.isNotEmpty()) {
+                item {
+                    DietaryFilterBanner(
+                        userDietaryPrefs = userDietaryPrefs,
+                        showAllOffers = showAllOffers,
+                        onToggleShowAll = { viewModel.toggleShowAllOffers() }
+                    )
+                }
+            }
+
+            // 3. Category Filter Chips Row
             item {
                 CategoryFilterChips(
                     categories = Categories.all,
@@ -108,7 +123,7 @@ fun HomeScreen(
                 )
             }
 
-            // 3. Featured Offers Horizontal Row (Requirement 1)
+            // 4. Featured Offers Horizontal Row
             if (featuredOffers.isNotEmpty()) {
                 item {
                     Column {
@@ -134,7 +149,7 @@ fun HomeScreen(
                 }
             }
 
-            // 4. Vertical List Title (Requirement 2)
+            // 5. Vertical List Title
             item {
                 Text(
                     text = "Available mystery bags & discounts 🛍️",
@@ -144,14 +159,17 @@ fun HomeScreen(
                 )
             }
 
-            // 5. Active Offers Vertical List OR Empty State (Requirements 3 & 5)
+            // 6. Active Offers Vertical List OR Empty State
             if (filteredOffers.isEmpty()) {
                 item {
                     FriendlyEmptyState(
                         selectedCategory = selectedCategory,
-                        onClearFilter = {
+                        userDietaryPrefs = userDietaryPrefs,
+                        showAllOffers = showAllOffers,
+                        onClearCategoryFilter = {
                             selectedCategory?.let { viewModel.toggleCategoryFilter(it) }
-                        }
+                        },
+                        onToggleShowAll = { viewModel.toggleShowAllOffers() }
                     )
                 }
             } else {
@@ -200,8 +218,63 @@ private fun HomeBanner() {
 }
 
 /**
- * Filter chips row for food categories (Requirement 4).
- * Filtering is performed reactively in the ViewModel.
+ * Banner displaying user's saved dietary preferences filter status with "Show all" toggle.
+ */
+@Composable
+private fun DietaryFilterBanner(
+    userDietaryPrefs: Set<String>,
+    showAllOffers: Boolean,
+    onToggleShowAll: () -> Unit
+) {
+    val prefsText = userDietaryPrefs.joinToString(", ")
+
+    Surface(
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (!showAllOffers) "Filtered by saved preferences" else "Showing all offers",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = if (!showAllOffers) "Matching: $prefsText" else "Saved preferences: $prefsText",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            TextButton(
+                onClick = onToggleShowAll,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = if (!showAllOffers) "Show all" else "Filter by prefs",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Filter chips row for food categories.
  */
 @Composable
 private fun CategoryFilterChips(
@@ -246,7 +319,7 @@ private fun CategoryFilterChips(
 }
 
 /**
- * Horizontal Featured Offer Card (Requirement 1).
+ * Horizontal Featured Offer Card.
  */
 @Composable
 private fun FeaturedOfferCard(
@@ -263,7 +336,6 @@ private fun FeaturedOfferCard(
         shape = RoundedCornerShape(12.dp)
     ) {
         Column {
-            // Coloured placeholder header with emoji icon instead of image
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -276,7 +348,6 @@ private fun FeaturedOfferCard(
                     fontSize = 42.sp
                 )
 
-                // Featured Badge
                 Surface(
                     color = MaterialTheme.colorScheme.primary,
                     shape = RoundedCornerShape(bottomEnd = 8.dp),
@@ -291,7 +362,6 @@ private fun FeaturedOfferCard(
                     )
                 }
 
-                // Quantity badge
                 Surface(
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
                     shape = RoundedCornerShape(12.dp),
@@ -374,8 +444,7 @@ private fun FeaturedOfferCard(
 }
 
 /**
- * Vertical Offer Card for the main list (Requirement 3).
- * Displays title, business name, mystery bag label, prices, bags left, and pickup window.
+ * Vertical Offer Card for the main list.
  */
 @Composable
 private fun HomeOfferCard(
@@ -395,7 +464,6 @@ private fun HomeOfferCard(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Coloured Placeholder thumbnail with icon instead of image
             Box(
                 modifier = Modifier
                     .size(80.dp)
@@ -414,7 +482,6 @@ private fun HomeOfferCard(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                // Business name & available count row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -446,7 +513,6 @@ private fun HomeOfferCard(
 
                 Spacer(modifier = Modifier.height(2.dp))
 
-                // Offer Title
                 Text(
                     text = offer.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -457,13 +523,11 @@ private fun HomeOfferCard(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // "Mystery bag" label if applicable
                 if (offer.isMysteryBag) {
                     MysteryBagBadge()
                     Spacer(modifier = Modifier.height(4.dp))
                 }
 
-                // Prices: Struck-through original price next to discounted price
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -484,7 +548,6 @@ private fun HomeOfferCard(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // Pickup window formatted like "Today 5:00 PM - 7:00 PM"
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Outlined.Schedule,
@@ -535,12 +598,15 @@ private fun MysteryBagBadge() {
 }
 
 /**
- * Friendly empty state displayed when no offers match the selected category filter (Requirement 5).
+ * Friendly empty state displayed when no offers match active category or dietary preference filters.
  */
 @Composable
 private fun FriendlyEmptyState(
     selectedCategory: String?,
-    onClearFilter: () -> Unit
+    userDietaryPrefs: Set<String>,
+    showAllOffers: Boolean,
+    onClearCategoryFilter: () -> Unit,
+    onToggleShowAll: () -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -561,23 +627,36 @@ private fun FriendlyEmptyState(
             Text(text = "🍱", fontSize = 48.sp)
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = if (selectedCategory != null) "No $selectedCategory offers found" else "No active offers right now",
+                text = "No matching offers found",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = if (selectedCategory != null)
-                    "There are currently no active mystery bags available for '$selectedCategory'. Try clearing your filter or check back later!"
-                else
-                    "Check back soon for new surplus food offers from local businesses!",
+                text = when {
+                    selectedCategory != null && userDietaryPrefs.isNotEmpty() && !showAllOffers ->
+                        "No '$selectedCategory' mystery bags match your dietary preferences (${userDietaryPrefs.joinToString(", ")})."
+                    selectedCategory != null ->
+                        "There are currently no active mystery bags available for '$selectedCategory'."
+                    userDietaryPrefs.isNotEmpty() && !showAllOffers ->
+                        "No active offers match your dietary preferences (${userDietaryPrefs.joinToString(", ")})."
+                    else ->
+                        "Check back soon for new surplus food offers from local businesses!"
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (selectedCategory != null) {
-                Spacer(modifier = Modifier.height(16.dp))
-                OutlinedButton(onClick = onClearFilter) {
-                    Text("Clear Filter")
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (selectedCategory != null) {
+                    OutlinedButton(onClick = onClearCategoryFilter) {
+                        Text("Clear Category")
+                    }
+                }
+                if (userDietaryPrefs.isNotEmpty() && !showAllOffers) {
+                    Button(onClick = onToggleShowAll) {
+                        Text("Show All Offers")
+                    }
                 }
             }
         }
@@ -585,8 +664,7 @@ private fun FriendlyEmptyState(
 }
 
 /**
- * Formats pickup start and end times in epoch millis to human readable window:
- * e.g., "Today 5:00 PM - 7:00 PM" or "Tomorrow 10:00 AM - 12:00 PM".
+ * Formats pickup start and end times in epoch millis to human readable window.
  */
 fun formatPickupWindow(pickupStartMillis: Long, pickupEndMillis: Long): String {
     val startCal = Calendar.getInstance().apply { timeInMillis = pickupStartMillis }
@@ -613,7 +691,7 @@ private fun isSameDay(cal1: Calendar, cal2: Calendar): Boolean {
 }
 
 /**
- * Returns a category emoji icon for simple placeholder representation.
+ * Returns a category emoji icon.
  */
 private fun getCategoryEmoji(category: String): String {
     return when (category.lowercase(Locale.US)) {
@@ -628,7 +706,7 @@ private fun getCategoryEmoji(category: String): String {
 }
 
 /**
- * Returns a soft pastel background color for category visual placeholder.
+ * Returns a soft pastel background color.
  */
 private fun getCategoryColor(category: String): Color {
     return when (category.lowercase(Locale.US)) {

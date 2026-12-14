@@ -1,9 +1,5 @@
 package com.example.foodrescue.ui.screens
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -28,8 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -43,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,7 +44,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,30 +51,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.foodrescue.data.Categories
 import com.example.foodrescue.data.DietaryTags
 import com.example.foodrescue.data.OfferWithBusiness
 import com.example.foodrescue.ui.viewmodel.BrowseViewModel
 import com.example.foodrescue.ui.viewmodel.BusinessWithOffers
-import com.example.foodrescue.ui.viewmodel.LocationSource
 import com.example.foodrescue.ui.viewmodel.PickupTimeFilter
-import com.example.foodrescue.ui.viewmodel.SortOption
 import java.text.NumberFormat
 import java.util.Locale
-import kotlin.math.roundToInt
 
 /**
  * Browse Locations Screen.
- * Displays partner businesses sorted by distance, with interactive category/dietary/distance/pickup filters,
- * runtime location permission handling, expandable business cards, and offer navigation.
+ * Lists all partner businesses with active offers grouped by business.
+ * Supports expanding businesses to list offers, filter chips for category/dietary/pickup time,
+ * and navigating to offer details.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,68 +78,24 @@ fun BrowseLocationsScreen(
     onOfferClick: (Long) -> Unit,
     viewModel: BrowseViewModel = viewModel()
 ) {
-    val context = LocalContext.current
-
-    val locationSource by viewModel.locationSource.collectAsState()
-    val hasPermissionDenied by viewModel.hasPermissionDenied.collectAsState()
     val filteredBusinesses by viewModel.filteredBusinesses.collectAsState()
-
     val selectedCategories by viewModel.selectedCategories.collectAsState()
     val selectedDietaryTags by viewModel.selectedDietaryTags.collectAsState()
     val pickupTimeFilter by viewModel.pickupTimeFilter.collectAsState()
-    val maxDistanceKm by viewModel.maxDistanceKm.collectAsState()
-    val sortOption by viewModel.sortOption.collectAsState()
 
     val isAnyFilterActive by viewModel.isAnyFilterActive.collectAsState()
     val activeFilterCount by viewModel.activeFilterCount.collectAsState()
 
     var showBottomSheet by remember { mutableStateOf(false) }
 
-    // Runtime location permission launcher
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
-        val fineGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] ?: false
-        val coarseGranted = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] ?: false
-        if (fineGranted || coarseGranted) {
-            viewModel.fetchDeviceLocation()
-        } else {
-            viewModel.onPermissionDenied()
-        }
-    }
-
-    // Check location permission status on launch
-    LaunchedEffect(Unit) {
-        val finePermission = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-
-        val coarsePermission = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (finePermission || coarsePermission) {
-            viewModel.fetchDeviceLocation()
-        } else {
-            permissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                )
-            )
-        }
-    }
-
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Browse Locations", fontWeight = FontWeight.Bold)
+                        Text("Browse Partner Stores", fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("📍", fontSize = 18.sp)
+                        Text("🏪", fontSize = 18.sp)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -166,21 +110,7 @@ fun BrowseLocationsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // 1. Location Source Banner (Requirement 1)
-            LocationStatusBanner(
-                locationSource = locationSource,
-                hasPermissionDenied = hasPermissionDenied,
-                onRequestPermission = {
-                    permissionLauncher.launch(
-                        arrayOf(
-                            Manifest.permission.ACCESS_FINE_LOCATION,
-                            Manifest.permission.ACCESS_COARSE_LOCATION
-                        )
-                    )
-                }
-            )
-
-            // 2. Compact Horizontal Filter Bar (Requirement 9)
+            // Compact Horizontal Filter Bar
             CompactFilterBar(
                 activeFilterCount = activeFilterCount,
                 isAnyFilterActive = isAnyFilterActive,
@@ -194,7 +124,7 @@ fun BrowseLocationsScreen(
 
             HorizontalDivider()
 
-            // 3. Business List or Empty State (Requirements 3, 7, 8)
+            // Business List or Empty State
             if (filteredBusinesses.isEmpty()) {
                 BrowseEmptyState(
                     isAnyFilterActive = isAnyFilterActive,
@@ -217,79 +147,23 @@ fun BrowseLocationsScreen(
         }
     }
 
-    // 4. Detailed Filter Bottom Sheet (Requirements 4 & 9)
+    // Detailed Filter Bottom Sheet
     if (showBottomSheet) {
         FilterBottomSheet(
             selectedCategories = selectedCategories,
             selectedDietaryTags = selectedDietaryTags,
             pickupTimeFilter = pickupTimeFilter,
-            maxDistanceKm = maxDistanceKm,
-            sortOption = sortOption,
             onDismiss = { showBottomSheet = false },
             onToggleCategory = { viewModel.toggleCategory(it) },
             onToggleDietaryTag = { viewModel.toggleDietaryTag(it) },
             onSetPickupTimeFilter = { viewModel.setPickupTimeFilter(it) },
-            onSetMaxDistance = { viewModel.setMaxDistanceKm(it) },
-            onSetSortOption = { viewModel.setSortOption(it) },
             onClearFilters = { viewModel.clearFilters() }
         )
     }
 }
 
 /**
- * Small banner showing which location source is currently being used (Requirement 1).
- */
-@Composable
-private fun LocationStatusBanner(
-    locationSource: LocationSource,
-    hasPermissionDenied: Boolean,
-    onRequestPermission: () -> Unit
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.LocationOn,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = locationSource.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
-            }
-
-            if (hasPermissionDenied && locationSource != LocationSource.DEVICE_GPS) {
-                TextButton(
-                    onClick = onRequestPermission,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                ) {
-                    Text(
-                        text = "Enable GPS",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Compact horizontally scrolling filter bar (Requirement 9).
+ * Compact horizontally scrolling filter bar.
  */
 @Composable
 private fun CompactFilterBar(
@@ -359,7 +233,7 @@ private fun CompactFilterBar(
             )
         }
 
-        // "Clear All" button if any filter is active
+        // "Clear filters" button if any filter is active
         if (isAnyFilterActive) {
             item {
                 TextButton(onClick = onClearFilters) {
@@ -371,8 +245,8 @@ private fun CompactFilterBar(
 }
 
 /**
- * Expandable Card for a Business (Requirement 3).
- * Shows business details, computed distance, offer count, soonest pickup time,
+ * Expandable Card for a Business.
+ * Shows business details (name, address, type, number of offers, soonest pickup time),
  * and expands to reveal individual active offers.
  */
 @Composable
@@ -390,7 +264,7 @@ private fun ExpandableBusinessCard(
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Header Row: Business Name & Distance Badge
+            // Header Row: Business Name & Business Type Badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -409,24 +283,13 @@ private fun ExpandableBusinessCard(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.LocationOn,
-                            contentDescription = null,
-                            modifier = Modifier.size(12.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Spacer(modifier = Modifier.width(2.dp))
-                        Text(
-                            text = formatDistance(business.distanceMeters),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
+                    Text(
+                        text = business.businessType,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
                 }
             }
 
@@ -590,7 +453,7 @@ private fun BusinessOfferItem(
 }
 
 /**
- * Modal Bottom Sheet containing detailed filters (Requirements 4 & 9).
+ * Modal Bottom Sheet containing detailed filters.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -598,14 +461,10 @@ private fun FilterBottomSheet(
     selectedCategories: Set<String>,
     selectedDietaryTags: Set<String>,
     pickupTimeFilter: PickupTimeFilter,
-    maxDistanceKm: Float,
-    sortOption: SortOption,
     onDismiss: () -> Unit,
     onToggleCategory: (String) -> Unit,
     onToggleDietaryTag: (String) -> Unit,
     onSetPickupTimeFilter: (PickupTimeFilter) -> Unit,
-    onSetMaxDistance: (Float) -> Unit,
-    onSetSortOption: (SortOption) -> Unit,
     onClearFilters: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -627,7 +486,7 @@ private fun FilterBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Filters & Sort ⚙️",
+                    text = "Filter Offers ⚙️",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -639,53 +498,7 @@ private fun FilterBottomSheet(
 
             HorizontalDivider()
 
-            // 1. Sort Option
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Sort Businesses By",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SortOption.entries.forEach { option ->
-                        val isSelected = sortOption == option
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { onSetSortOption(option) },
-                            label = { Text(option.label) }
-                        )
-                    }
-                }
-            }
-
-            // 2. Max Distance Slider (Requirement 4)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Max Distance",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${maxDistanceKm.roundToInt()} km",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                Slider(
-                    value = maxDistanceKm,
-                    onValueChange = { onSetMaxDistance(it) },
-                    valueRange = 1f..20f,
-                    steps = 18
-                )
-            }
-
-            // 3. Pickup Time Filter
+            // Pickup Time Filter
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Pickup Time Window",
@@ -701,13 +514,13 @@ private fun FilterBottomSheet(
                         FilterChip(
                             selected = isSelected,
                             onClick = { onSetPickupTimeFilter(filter) },
-                            label = { Text(filter.name.lowercase().replaceFirstChar { it.uppercase() }) }
+                            label = { Text(filter.label) }
                         )
                     }
                 }
             }
 
-            // 4. Categories Section
+            // Categories Section
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Categories",
@@ -726,7 +539,7 @@ private fun FilterBottomSheet(
                 }
             }
 
-            // 5. Dietary Tags Section
+            // Dietary Tags Section
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Dietary Requirements",
@@ -747,7 +560,7 @@ private fun FilterBottomSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Done Button
+            // Show Results Button
             Button(
                 onClick = onDismiss,
                 modifier = Modifier
@@ -764,7 +577,7 @@ private fun FilterBottomSheet(
 }
 
 /**
- * Friendly empty state displayed when no businesses match active filters (Requirement 7).
+ * Friendly empty state displayed when no businesses match active filters.
  */
 @Composable
 private fun BrowseEmptyState(
@@ -791,41 +604,29 @@ private fun BrowseEmptyState(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Text(text = "📍", fontSize = 48.sp)
+                Text(text = "🏪", fontSize = 48.sp)
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "No partner locations found",
+                    text = "No partner stores found",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = if (isAnyFilterActive)
-                        "No partner stores match your active filters or distance range. Try adjusting your distance slider or clearing dietary/category filters."
+                        "No partner stores match your active category, dietary, or pickup time filters. Try adjusting or clearing your filters."
                     else
-                        "No active surplus food offers available nearby right now. Check back soon!",
+                        "No active surplus food offers available right now. Check back soon!",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (isAnyFilterActive) {
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(onClick = onClearFilters) {
-                        Text("Clear All Filters")
+                        Text("Clear filters")
                     }
                 }
             }
         }
-    }
-}
-
-/**
- * Formats distance meters to readable format (e.g., "850 m" or "2.3 km").
- */
-private fun formatDistance(distanceMeters: Float): String {
-    return if (distanceMeters < 1000) {
-        "${distanceMeters.toInt()} m"
-    } else {
-        val km = distanceMeters / 1000f
-        String.format(Locale.US, "%.1f km", km)
     }
 }

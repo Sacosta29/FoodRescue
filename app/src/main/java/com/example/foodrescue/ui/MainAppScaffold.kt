@@ -222,6 +222,9 @@ fun MainAppScaffold() {
                                 popUpTo(0) { inclusive = true }
                             }
                         }
+                    },
+                    onSavePreferences = { dietary, categories, from, to ->
+                        profileViewModel.updatePreferences(dietary, categories, from, to)
                     }
                 )
             }
